@@ -4,6 +4,7 @@ import { fetchHeadlines, fetchArticleSource, type ArticleSource } from "@/lib/di
 import { uploadBufferToNewsMedia } from "@/lib/serverStorage";
 import { generateAiImage } from "@/lib/generateAiImage";
 import { watermarkCartoon } from "@/lib/watermarkCartoon";
+import { buildCartoonImagenPrompt } from "@/lib/cartoonPrompts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,18 +40,6 @@ Format your response as valid JSON ONLY (no markdown fences) with this exact str
   "caption": "One witty punchline under 150 characters, the line under the panel",
   "scene": "One vivid sentence describing exactly what's drawn in the panel — characters, setting, action — for an illustrator. No dialogue or on-panel text."
 }`;
-}
-
-/** Comic-strip framing, not the editorial-illustration one — this wants
- *  drawn characters and a gag, not abstract conceptual art. */
-function buildImagenPrompt(scene: string): string {
-  return [
-    `Single-panel gag cartoon illustration for "Today in Neopolis," a daily comic strip about life in a fast-growing Indian tech-hub suburb near Hyderabad.`,
-    `Scene: ${scene}`,
-    "Style: colorful hand-drawn editorial cartoon, bold clean outlines, expressive exaggerated characters, warm satirical newspaper-comic tone.",
-    "Strictly no text, no words, no letters, no numbers, no speech bubbles, no signage, no logos.",
-    "Characters must be generic illustrated figures — not real, recognizable, or identifiable people, celebrities, or public figures.",
-  ].join(" ");
 }
 
 /** POST { url?, notes? } — either base the cartoon on a specific article the
@@ -106,7 +95,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { buffer, mimeType } = await generateAiImage(buildImagenPrompt(generated.scene), "4:3");
+    const { buffer, mimeType } = await generateAiImage(buildCartoonImagenPrompt(generated.scene), "4:3");
     const watermarked = await watermarkCartoon(buffer, mimeType);
     const image_url = await uploadBufferToNewsMedia(watermarked, "png", "image/png", "cartoons");
 

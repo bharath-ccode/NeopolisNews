@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   PenTool, Loader2, Plus, Trash2, ImagePlus, X, Trophy,
-  Eye, EyeOff, ExternalLink, CheckCircle2, Sparkles, RefreshCw, Pencil, Save,
+  Eye, EyeOff, ExternalLink, CheckCircle2, Sparkles, RefreshCw, Pencil, Save, Wand2,
 } from "lucide-react";
 import clsx from "clsx";
 
@@ -67,6 +67,8 @@ export default function AdminCartoonsPage() {
   const [editSaving, setEditSaving]     = useState(false);
   const [editError, setEditError]       = useState("");
   const editFileRef = useRef<HTMLInputElement>(null);
+  const [editFeedback, setEditFeedback] = useState(""); // comment steering an AI art revision
+  const [editRegenerating, setEditRegenerating] = useState(false);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/cartoons").catch(() => null);
@@ -205,6 +207,7 @@ export default function AdminCartoonsPage() {
     setEditImageUrl(c.image_url);
     setEditNewArtwork("");
     setEditError("");
+    setEditFeedback("");
   }
 
   function closeEdit() {
@@ -230,6 +233,28 @@ export default function AdminCartoonsPage() {
       setEditUploading(false);
       if (editFileRef.current) editFileRef.current.value = "";
     }
+  }
+
+  async function regenerateArt(id: string) {
+    if (!editFeedback.trim()) return;
+    setEditRegenerating(true);
+    setEditError("");
+    const res = await fetch(`/api/admin/cartoons/${id}/regenerate-art`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ feedback: editFeedback.trim() }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      const j = res ? await res.json().catch(() => ({})) : {};
+      setEditError((j as { error?: string }).error ?? "Failed to revise the art.");
+      setEditRegenerating(false);
+      return;
+    }
+    const data = await res.json();
+    setEditImageUrl(data.artwork_url ?? "");
+    setEditNewArtwork(data.artwork_url ?? "");
+    setEditFeedback("");
+    setEditRegenerating(false);
   }
 
   async function saveEdit(id: string) {
@@ -446,6 +471,25 @@ export default function AdminCartoonsPage() {
                       {editUploading ? "Uploading…" : "Replace image"}
                     </button>
                     <input ref={editFileRef} type="file" accept="image/*" onChange={handleEditUpload} className="hidden" />
+                  </div>
+                  <div className="bg-gray-50 rounded-xl p-3 space-y-2">
+                    <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Revise art with AI feedback</p>
+                    <input
+                      type="text"
+                      value={editFeedback}
+                      onChange={(e) => setEditFeedback(e.target.value)}
+                      placeholder="What should change about the drawing? e.g. 'show the character from the front' — title/caption stay as-is"
+                      className={INPUT}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => regenerateArt(c.id)}
+                      disabled={editRegenerating || !editFeedback.trim()}
+                      className="flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold px-3 py-2 rounded-xl transition-colors disabled:opacity-60"
+                    >
+                      {editRegenerating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
+                      {editRegenerating ? "Redrawing…" : "Redraw from feedback"}
+                    </button>
                   </div>
                   {editError && (
                     <p className="text-red-600 text-xs bg-red-50 border border-red-200 rounded-lg px-3 py-2">{editError}</p>
