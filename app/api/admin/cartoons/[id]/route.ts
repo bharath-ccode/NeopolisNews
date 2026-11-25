@@ -20,11 +20,16 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   return NextResponse.json(data ?? []);
 }
 
-/** PATCH { status? } to publish/unpublish, or { winner_caption_id } to close a
- *  contest — sets the winning caption on the cartoon and awards points. */
+/** PATCH { status? } to publish/unpublish, { winner_caption_id } to close a
+ *  contest, or any of { title, caption, artist_name, publish_date, is_contest,
+ *  artwork_url } to edit an already-saved cartoon's fields/art. A field edit
+ *  re-bakes image_url from the (possibly new) artwork_url + title/caption
+ *  when the cartoon is currently published, same as the publish transition
+ *  below — otherwise a title/caption tweak wouldn't match the text already
+ *  baked into the live image. */
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const body = await req.json().catch(() => null);
-  const { status, winner_caption_id } = body ?? {};
+  const { status, winner_caption_id, title, caption, artist_name, publish_date, is_contest, artwork_url } = body ?? {};
 
   const admin = createAdminClient();
 
@@ -91,6 +96,42 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       .eq("id", params.id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true, status });
+  }
+
+  const hasFieldEdit = [title, caption, artist_name, publish_date, is_contest, artwork_url]
+    .some((v) => v !== undefined);
+  if (hasFieldEdit) {
+    const patch: Record<string, unknown> = {};
+    if (title !== undefined)        patch.title = String(title).trim();
+    if (caption !== undefined)      patch.caption = String(caption).trim() || null;
+    if (artist_name !== undefined)  patch.artist_name = String(artist_name).trim() || "NeopolisNews";
+    if (publish_date !== undefined) patch.publish_date = publish_date;
+    if (is_contest !== undefined)   patch.is_contest = Boolean(is_contest);
+    if (artwork_url !== undefined)  patch.artwork_url = String(artwork_url).trim();
+
+    if (title !== undefined && !patch.title) {
+      return NextResponse.json({ error: "Title cannot be empty." }, { status: 400 });
+    }
+
+    if (cartoon.status === "published") {
+      const finalArtwork = (patch.artwork_url as string) ?? cartoon.artwork_url ?? cartoon.image_url;
+      const finalTitle   = (patch.title as string)   ?? cartoon.title;
+      const finalCaption = "caption" in patch ? (patch.caption as string | null) : cartoon.caption;
+      try {
+        patch.image_url = await bakePublishedCartoonImage(finalArtwork, finalTitle, finalCaption);
+      } catch (err) {
+        console.error("cartoon edit: re-bake failed:", err);
+      }
+    } else if (artwork_url !== undefined) {
+      patch.image_url = patch.artwork_url; // draft: image_url mirrors the clean artwork
+    }
+
+    const { error } = await admin
+      .from("daily_cartoons")
+      .update(patch)
+      .eq("id", params.id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
   }
 
   return NextResponse.json({ error: "Nothing to update" }, { status: 400 });

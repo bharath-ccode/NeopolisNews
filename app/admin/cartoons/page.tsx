@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   PenTool, Loader2, Plus, Trash2, ImagePlus, X, Trophy,
-  Eye, EyeOff, ExternalLink, CheckCircle2, Sparkles, RefreshCw,
+  Eye, EyeOff, ExternalLink, CheckCircle2, Sparkles, RefreshCw, Pencil, Save,
 } from "lucide-react";
 import clsx from "clsx";
 
@@ -53,6 +53,20 @@ export default function AdminCartoonsPage() {
   // Winner picking
   const [pickingFor, setPickingFor] = useState<string | null>(null);
   const [entries, setEntries]       = useState<CaptionEntry[]>([]);
+
+  // Edit an already-saved cartoon
+  const [editingId, setEditingId]       = useState<string | null>(null);
+  const [editTitle, setEditTitle]       = useState("");
+  const [editCaption, setEditCaption]   = useState("");
+  const [editArtist, setEditArtist]     = useState("");
+  const [editDate, setEditDate]         = useState("");
+  const [editIsContest, setEditIsContest] = useState(false);
+  const [editImageUrl, setEditImageUrl] = useState("");   // preview — current or newly-uploaded artwork
+  const [editNewArtwork, setEditNewArtwork] = useState(""); // only set if the image was replaced
+  const [editUploading, setEditUploading] = useState(false);
+  const [editSaving, setEditSaving]     = useState(false);
+  const [editError, setEditError]       = useState("");
+  const editFileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/cartoons").catch(() => null);
@@ -153,6 +167,7 @@ export default function AdminCartoonsPage() {
   }
 
   async function openPicker(id: string) {
+    setEditingId(null);
     setPickingFor(id);
     setEntries([]);
     const res = await fetch(`/api/admin/cartoons/${id}`).catch(() => null);
@@ -176,6 +191,70 @@ export default function AdminCartoonsPage() {
       setPickingFor(null);
     }
     setBusy(null);
+    load();
+  }
+
+  function openEdit(c: Cartoon) {
+    setPickingFor(null);
+    setEditingId(c.id);
+    setEditTitle(c.title);
+    setEditCaption(c.caption ?? "");
+    setEditArtist(c.artist_name);
+    setEditDate(c.publish_date.split("T")[0]);
+    setEditIsContest(c.is_contest);
+    setEditImageUrl(c.image_url);
+    setEditNewArtwork("");
+    setEditError("");
+  }
+
+  function closeEdit() {
+    setEditingId(null);
+  }
+
+  async function handleEditUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setEditUploading(true);
+    setEditError("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/admin/cartoons/upload", { method: "POST", body: fd });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Upload failed");
+      setEditImageUrl(json.url);
+      setEditNewArtwork(json.url);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : "Image upload failed");
+    } finally {
+      setEditUploading(false);
+      if (editFileRef.current) editFileRef.current.value = "";
+    }
+  }
+
+  async function saveEdit(id: string) {
+    setEditSaving(true);
+    setEditError("");
+    const res = await fetch(`/api/admin/cartoons/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: editTitle,
+        caption: editIsContest ? "" : editCaption,
+        artist_name: editArtist,
+        publish_date: editDate,
+        is_contest: editIsContest,
+        ...(editNewArtwork ? { artwork_url: editNewArtwork } : {}),
+      }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      const j = res ? await res.json().catch(() => ({})) : {};
+      setEditError((j as { error?: string }).error ?? "Failed to save.");
+      setEditSaving(false);
+      return;
+    }
+    setEditSaving(false);
+    setEditingId(null);
     load();
   }
 
@@ -321,6 +400,10 @@ export default function AdminCartoonsPage() {
                       <Trophy className="w-4 h-4" />
                     </button>
                   )}
+                  <button onClick={() => (editingId === c.id ? closeEdit() : openEdit(c))} title="Edit"
+                    className="p-2 rounded-lg text-gray-400 hover:bg-gray-50 transition-colors">
+                    <Pencil className="w-4 h-4" />
+                  </button>
                   <button onClick={() => setStatus(c.id, c.status === "published" ? "draft" : "published")}
                     disabled={busy === c.id} title={c.status === "published" ? "Unpublish" : "Publish"}
                     className="p-2 rounded-lg text-gray-400 hover:bg-gray-50 transition-colors">
@@ -332,6 +415,51 @@ export default function AdminCartoonsPage() {
                   </button>
                 </div>
               </div>
+
+              {/* Edit */}
+              {editingId === c.id && (
+                <div className="mt-3 pt-3 border-t border-gray-50 space-y-3">
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <input type="text" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={100}
+                      placeholder="Title" className={INPUT} />
+                    <input type="text" value={editArtist} onChange={(e) => setEditArtist(e.target.value)} maxLength={60}
+                      placeholder="Artist credit" className={INPUT} />
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-3 items-center">
+                    <input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} className={INPUT} />
+                    <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                      <input type="checkbox" checked={editIsContest} onChange={(e) => setEditIsContest(e.target.checked)}
+                        className="accent-brand-600" />
+                      <Trophy className="w-4 h-4 text-amber-500" /> Caption contest
+                    </label>
+                  </div>
+                  {!editIsContest && (
+                    <input type="text" value={editCaption} onChange={(e) => setEditCaption(e.target.value)} maxLength={200}
+                      placeholder="Caption" className={INPUT} />
+                  )}
+                  <div className="flex items-center gap-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={editImageUrl} alt="Cartoon" className="h-20 rounded-lg object-contain bg-gray-50 border border-gray-100" />
+                    <button type="button" onClick={() => editFileRef.current?.click()} disabled={editUploading}
+                      className="flex items-center gap-1.5 border border-dashed border-gray-300 rounded-lg px-3 py-2 text-xs text-gray-500 hover:border-brand-400 hover:text-brand-600 transition-colors disabled:opacity-60">
+                      {editUploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
+                      {editUploading ? "Uploading…" : "Replace image"}
+                    </button>
+                    <input ref={editFileRef} type="file" accept="image/*" onChange={handleEditUpload} className="hidden" />
+                  </div>
+                  {editError && (
+                    <p className="text-red-600 text-xs bg-red-50 border border-red-200 rounded-lg px-3 py-2">{editError}</p>
+                  )}
+                  <div className="flex gap-2">
+                    <button onClick={() => saveEdit(c.id)} disabled={editSaving || editUploading || !editTitle.trim()}
+                      className="flex items-center gap-1.5 btn-primary text-sm disabled:opacity-60">
+                      {editSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                      Save
+                    </button>
+                    <button onClick={closeEdit} className="btn-secondary text-sm">Cancel</button>
+                  </div>
+                </div>
+              )}
 
               {/* Winner picker */}
               {pickingFor === c.id && (
