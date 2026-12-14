@@ -27,12 +27,16 @@ function buildTextPrompt(opts: { headlineText?: string; source?: ArticleSource; 
 
   return `You write "Today in Neopolis," a daily single-panel gag cartoon read by Hyderabad tech professionals living in Kokapet/Narsingi, a fast-growing IT-corridor suburb under heavy construction. The recurring cast and setting are Neopolis-flavored, but the SUBJECT of the joke should mostly be broader current affairs — national and global news, technology advancements (AI, gadgets, startups, the internet), politics, sports, pop culture — given a witty spin. It should NOT default to a hyperlocal complaint about Neopolis traffic/construction/pollution/builders every single day; keep that angle for roughly one day in four or five, when a [Hyderabad] headline is genuinely the funniest option.
 
+TONE — this is the part that matters most: the cartoon must read as warm, upbeat, and genuinely funny, never grim, cynical, or depressing. A newsroom's top headlines skew toward war, disaster, tragedy, and scandal, but those make poor gag cartoons — SKIP any headline that's about death, violence, disaster, serious crime, grief, or active human suffering, no matter how prominent it is. Instead pick (or pivot to) whichever available headline has real comic/absurd/quirky potential — a funny side-effect, an ironic twist, an everyday-life angle, a lighthearted take on a tech or culture trend — and treat even a serious-sounding story (an economic policy, an AI breakthrough, a political spat) from its most amusing, optimistic angle rather than its darkest one. The humor should feel like something to smile at over morning coffee, not a wry comment on how bad things are.
+
+AVOID specifically: cynical "gotcha" framing that accuses a company/institution of secretly exploiting people ("they're always watching you," "you're not really in control," "this is what they don't tell you") — that reads as a bitter op-ed, not a gag. Also avoid depicting the human character(s) as tired, defeated, hollow-eyed, slumped, or resigned, even when the joke is about an annoyance (an outage, a bug, a delay) — they should look amused, baffled, or comically indignant instead, like someone enjoying telling this story at dinner, not someone worn down by it. The caption should land as a clever punchline, not a complaint or a warning.
+
 ${material}
 ${notes ? `\nEditor's notes: ${notes}` : ""}
 
 ${source
-  ? "Write a gentle, witty gag cartoon based on that article"
-  : "Pick ONE headline — lean toward a [World] or [India] story about current affairs or technology unless a [Hyderabad] one is clearly funnier today — and write a gentle, witty satirical gag cartoon about it, optionally told through the eyes of a Neopolis resident reacting to it when that angle adds something (it doesn't have to mention Neopolis at all)"} — observational humor, not mean-spirited, that a Hyderabad tech professional would smile at.
+  ? "Write a warm, witty, optimistic gag cartoon based on that article, finding its lightest and funniest angle"
+  : "Pick ONE headline with real gag potential — lean toward a [World] or [India] story about current affairs or technology unless a [Hyderabad] one is clearly funnier today, and actively skip grim/tragic headlines even if they're the top story — and write a warm, witty, optimistic gag cartoon about it, optionally told through the eyes of a Neopolis resident reacting to it when that angle adds something (it doesn't have to mention Neopolis at all)"} — gentle observational humor that a Hyderabad tech professional would smile at over their morning coffee, not a cynical or mean-spirited jab.
 
 Format your response as valid JSON ONLY (no markdown fences) with this exact structure:
 {
