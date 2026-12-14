@@ -23,16 +23,16 @@ function buildTextPrompt(opts: { headlineText?: string; source?: ArticleSource; 
 
   const material = source
     ? `The editor pasted this specific article to base the cartoon on:\nTitle: ${source.pageTitle}\nContent: ${source.text}`
-    : `Today's local Hyderabad headlines:\n${headlineText}`;
+    : `Today's headlines, each tagged with its scope:\n${headlineText}`;
 
-  return `You write "Today in Neopolis," a daily single-panel gag cartoon about life in Kokapet/Narsingi, a fast-growing IT-corridor suburb of Hyderabad under heavy construction — new towers, traffic, real-estate launches, tech professionals commuting.
+  return `You write "Today in Neopolis," a daily single-panel gag cartoon read by Hyderabad tech professionals living in Kokapet/Narsingi, a fast-growing IT-corridor suburb under heavy construction. The recurring cast and setting are Neopolis-flavored, but the SUBJECT of the joke should mostly be broader current affairs — national and global news, technology advancements (AI, gadgets, startups, the internet), politics, sports, pop culture — given a witty spin. It should NOT default to a hyperlocal complaint about Neopolis traffic/construction/pollution/builders every single day; keep that angle for roughly one day in four or five, when a [Hyderabad] headline is genuinely the funniest option.
 
 ${material}
 ${notes ? `\nEditor's notes: ${notes}` : ""}
 
 ${source
   ? "Write a gentle, witty gag cartoon based on that article"
-  : "Pick ONE headline (or a general Neopolis-life theme if none suit a cartoon) and write a gentle, witty gag cartoon about it"} — observational humor, not mean-spirited, that a Hyderabad tech professional would smile at.
+  : "Pick ONE headline — lean toward a [World] or [India] story about current affairs or technology unless a [Hyderabad] one is clearly funnier today — and write a gentle, witty satirical gag cartoon about it, optionally told through the eyes of a Neopolis resident reacting to it when that angle adds something (it doesn't have to mention Neopolis at all)"} — observational humor, not mean-spirited, that a Hyderabad tech professional would smile at.
 
 Format your response as valid JSON ONLY (no markdown fences) with this exact structure:
 {
@@ -67,15 +67,27 @@ export async function POST(req: NextRequest) {
       );
     }
   } else {
-    const headlines = await fetchHeadlines("city");
-    if (headlines.length === 0) {
+    // Pulls from world + India + Hyderabad feeds (not just the city-local
+    // ones) so the model has real current-affairs/tech material to riff on
+    // instead of only ever landing on a Neopolis-area civic complaint.
+    const [intl, national, city] = await Promise.all([
+      fetchHeadlines("international"),
+      fetchHeadlines("national"),
+      fetchHeadlines("city"),
+    ]);
+    const tagged = [
+      ...intl.map((h) => ({ ...h, scope: "World" })),
+      ...national.map((h) => ({ ...h, scope: "India" })),
+      ...city.map((h) => ({ ...h, scope: "Hyderabad" })),
+    ];
+    if (tagged.length === 0) {
       return NextResponse.json(
         { error: "No headlines available right now — try again shortly." },
         { status: 502 }
       );
     }
-    headlineText = headlines
-      .map((h, i) => `${i + 1}. [${h.source}] ${h.title}${h.description ? ` — ${h.description}` : ""}`)
+    headlineText = tagged
+      .map((h, i) => `${i + 1}. [${h.scope} · ${h.source}] ${h.title}${h.description ? ` — ${h.description}` : ""}`)
       .join("\n");
   }
 

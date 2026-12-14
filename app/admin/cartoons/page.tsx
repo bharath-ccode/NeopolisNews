@@ -303,7 +303,7 @@ export default function AdminCartoonsPage() {
             type="url"
             value={genUrl}
             onChange={(e) => setGenUrl(e.target.value)}
-            placeholder="Paste a specific article link (optional) — otherwise picks from today's local headlines"
+            placeholder="Paste a specific article link (optional) — otherwise picks from today's world/India/Hyderabad headlines"
             className={INPUT}
           />
           <input
